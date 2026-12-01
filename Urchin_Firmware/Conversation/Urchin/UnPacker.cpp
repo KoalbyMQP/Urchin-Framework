@@ -426,26 +426,15 @@ int PunchTicket(unsigned char VPID, const char* buffer) {
 
     unsigned int Ticket = TicketConversion.UI;
 
-    (void) PrintfToPI(DebugQueue,VPID,"PunchTicket called");
-
     if (Tickets[Ticket] == NULL) {(void) PrintfToPI(DebugQueue,VPID,"PunchTicket Error ticket not real, Looking for %d",Ticket);}
     (void) PrintfToPI(DebugQueue,VPID,"Ticket:%d, Type:%c, VPID:%u",Ticket,Tickets[Ticket]->type,(unsigned int)Tickets[Ticket]->VPID);
 
     if (Tickets[Ticket]->Packets==NULL) {
         (void) PrintfToPI(DebugQueue,VPID,"No packets in ticket");
     }else{
-        (void) PrintfToPI(DebugQueue,VPID,"WOOOO WE ACTUALLY MADE IT HERE");
         PrintPackets(DebugQueue,VPID,Tickets[Ticket]->Packets);
         PunchToQueue(Tickets[Ticket]);
-
     }
-
-
-
-
-
-
-
 
     return 0;
 }

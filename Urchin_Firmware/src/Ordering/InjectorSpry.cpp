@@ -23,7 +23,31 @@ void InjectorSpryInit() {
     while (true) {
         Ticket ticket;
 
-        if (xQueueReceive(AsynchronousQueue, &ticket, portMAX_DELAY)) {
+		// HANDLE INTERRUPT QUEUE
+        if (xQueueReceive(InterruptQueue, &ticket, 0) == pdPASS) {
+
+            // ----------Take mutex----------------------------------------------------------------------------------------------------
+            if (xSemaphoreTake(UART1Mutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
+                int VPID = ticket.VPID;
+                int TicketNum = ticket.TicketNum;
+                int length = PacketLength(ticket.Packets);
+                (void) PrintfToPI(DebugQueue,VPID,"Spray->Running, Ticket:%d, Num of Packets:%d",TicketNum,length);
+
+                for (int i = 0; i < length; ++i) {
+                    Packet *packet = PacketGet(ticket.Packets,i);
+                    PrintPackets(DebugQueue,VPID,packet);
+
+                    Herkulex.sendData(reinterpret_cast<byte *>(packet->contents),packet->ContentsSize);
+                }
+                xSemaphoreGive(UART1Mutex);
+                // ----------Give mutex--------------------------------------------------------------------------------------------------
+			}else {
+				(void) PrintfToPI(DebugQueue,0,"Spray FAILED to clam Mutex UART1");
+           	}
+        }
+
+		// HANDLE ASYNCHRONOUS QUEUE
+        if (xQueueReceive(AsynchronousQueue, &ticket, 0) == pdPASS) {
 
             // ----------Take mutex----------------------------------------------------------------------------------------------------
             if (xSemaphoreTake(UART1Mutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
