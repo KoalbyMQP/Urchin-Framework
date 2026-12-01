@@ -483,6 +483,28 @@ int GetHealth(unsigned char VPID, const char* buffer) {
     if (0== strcmp("CPU",buffer)) {
 
     }
+	// loops through all motors and prints voltage reading of each
+	if (0 == strcmp("VoltCheck", buffer)) {
+		for (int i = 0; i < GetBridgeMotorSize(); ++i) {
+			BridgeMotor *motor = GetBridgeN(i);
+			float voltage = 0.0f;
+			if (strcmp(motor->Brand, "HerkuleX") == 0) {
+				auto data = Herkulex.RAMRead(motor->Num, Voltage);
+				if (strcmp(motor->Model, "0101") == 0) {
+					// RAM value is raw ADC val --> multiply by 0.074 for volts
+					voltage = 0.074f * data;
+				} else if (strcmp(motor->Model, "0201") == 0) {
+					voltage = 0.074f * data;
+				} else if (strcmp(motor->Model, "0601") == 0) {
+					// RAM value is voltage * 10 --> put into volts here
+					voltage = (float) data / 10.0;
+				} else if (strcmp(motor->Model, "0602") == 0) {
+					voltage = (float) data / 10.0;
+				}
+				(void) PrintfToPI(DebugQueue, VPID, "Motor %d: %.1fV", motor->Num, voltage);
+			}
+		}
+	}
     if (0== strcmp("AckCheck",buffer)) {
         (void) PrintfToPI(DebugQueue,VPID,"GetHealth:AckCheck");
         for (int i = 0; i < GetBridgeMotorSize(); ++i) {
