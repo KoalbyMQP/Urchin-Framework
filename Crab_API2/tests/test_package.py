@@ -10,6 +10,8 @@ def test_public_exports():
         "ReactionEvent",
         "herkulex",
         "load_bridge",
+        "parse_bridge",
+        "Motor",
         "CrabError",
         "NoFreeTicketError",
         "ReplyTimeoutError",
@@ -27,6 +29,8 @@ def test_exports_are_the_real_objects():
     assert crab_api2.ReactionEvent is reaction.ReactionEvent
     assert crab_api2.herkulex is herkulex
     assert crab_api2.load_bridge is bridge.load_bridge
+    assert crab_api2.parse_bridge is bridge.parse_bridge
+    assert crab_api2.Motor is bridge.Motor
     assert crab_api2.BridgeError is bridge.BridgeError
     assert crab_api2.LinkError is link.LinkError
     assert crab_api2.ReactionError is reaction.ReactionError

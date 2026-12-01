@@ -3,14 +3,16 @@
 import logging
 import struct
 import threading
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from fakes import frame, reaction_data
 
 from crab_api2 import herkulex
-from crab_api2.bridge import load_bridge
+from crab_api2.bridge import BridgeError, load_bridge
 from crab_api2.crab import (
+    MAX_BRIDGE_ENTRIES,
     Crab,
     CrabError,
     MotorStatus,
@@ -65,6 +67,69 @@ def test_close_stops_threads_and_closes_link(fake):
     assert fake.closed
     assert not any(t.is_alive() for t in threads)
     crab.close()  # idempotent
+
+
+# --- add_motors ---
+
+
+def test_no_bridge_uploads_nothing(fake):
+    with Crab(None) as client:
+        assert client.motors == []
+    assert fake.sent(b"BridgeAdd") == []
+
+
+def test_add_motors_uploads_in_order(fake):
+    shoulder, hip = load_bridge(BRIDGE)
+    with Crab() as client:
+        client.add_motors([shoulder, hip])
+        assert [m.joint for m in client.motors] == ["Shoulder", "Hip"]
+    assert fake.sent(b"BridgeAdd") == [
+        padded(shoulder.pack(False)),
+        padded(hip.pack(True)),
+    ]
+
+
+def test_add_motors_appends_after_existing(fake, crab):
+    elbow = replace(load_bridge(BRIDGE)[0], joint="Elbow")
+    crab.add_motors([elbow])
+    assert fake.sent(b"BridgeAdd")[-1] == padded(elbow.pack(True))
+    assert [m.joint for m in crab.motors] == ["Shoulder", "Hip", "Elbow"]
+    crab.send(TicketType.ASYNCHRONOUS, [herkulex.get_angle("Elbow")])
+
+
+def test_add_motors_rejects_existing_joint(fake, crab):
+    before = list(fake.payloads)
+    shoulder = load_bridge(BRIDGE)[0]
+    elbow = replace(shoulder, joint="Elbow")
+    with pytest.raises(BridgeError, match="duplicate JointName 'Shoulder'"):
+        crab.add_motors([elbow, shoulder])
+    assert fake.payloads == before
+    assert [m.joint for m in crab.motors] == ["Shoulder", "Hip"]
+
+
+def test_add_motors_rejects_repeated_joint(fake, crab):
+    before = list(fake.payloads)
+    elbow = replace(load_bridge(BRIDGE)[0], joint="Elbow")
+    with pytest.raises(BridgeError, match="duplicate JointName 'Elbow'"):
+        crab.add_motors([elbow, elbow])
+    assert fake.payloads == before
+
+
+def test_add_motors_rejects_overflow(fake, crab):
+    before = list(fake.payloads)
+    base = load_bridge(BRIDGE)[0]
+    extra = [replace(base, joint=f"J{i}") for i in range(MAX_BRIDGE_ENTRIES - 1)]
+    with pytest.raises(BridgeError, match="at most 253"):
+        crab.add_motors(extra)
+    assert fake.payloads == before
+    crab.add_motors(extra[:-1])  # exactly fills the table
+    assert len(crab.motors) == MAX_BRIDGE_ENTRIES
+
+
+def test_add_motors_shared_motor_number(crab):
+    hip_alias = replace(load_bridge(BRIDGE)[0], joint="ShoulderAlias")
+    crab.add_motors([hip_alias])
+    assert crab._numbers[7].joint == "Shoulder"
 
 
 # --- send ---

@@ -8,7 +8,7 @@ with Crab("bridge.toml") as crab:
 """
 
 from crab_api2 import herkulex
-from crab_api2.bridge import BridgeError, load_bridge
+from crab_api2.bridge import BridgeError, Motor, load_bridge, parse_bridge
 from crab_api2.crab import (
     Crab,
     CrabError,
@@ -25,6 +25,7 @@ __all__ = [
     "Crab",
     "CrabError",
     "LinkError",
+    "Motor",
     "NoFreeTicketError",
     "Reaction",
     "ReactionError",
@@ -34,4 +35,5 @@ __all__ = [
     "UnknownJointError",
     "herkulex",
     "load_bridge",
+    "parse_bridge",
 ]

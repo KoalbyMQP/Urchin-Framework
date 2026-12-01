@@ -23,7 +23,7 @@ from enum import Enum
 from os import PathLike
 from typing import TYPE_CHECKING, Literal, TypeAlias, overload
 
-from crab_api2.bridge import load_bridge
+from crab_api2.bridge import BridgeError, Motor, load_bridge
 from crab_api2.command import Command
 from crab_api2.link import Link
 from crab_api2.reaction import (
@@ -43,6 +43,10 @@ firmware_logger = logging.getLogger("crab_api2.firmware")
 VPID = 0
 URCHIN_OK = 0
 URCHIN_ERROR_NO_FREE_TICKET = 1  # Global/Errors.h
+
+# Capacity of the firmware's bridge table (BRIDGEMaxNum in Global/Bridge.h). The
+# firmware has no way to remove entries and silently drops any past this limit.
+MAX_BRIDGE_ENTRIES = 253
 
 HealthCheck: TypeAlias = Literal["FreeRam", "TotalRam", "AckCheck"]
 HEALTH_CHECKS: tuple[HealthCheck, ...] = ("FreeRam", "TotalRam", "AckCheck")
@@ -92,6 +96,9 @@ class MotorStatus:
 class Crab:
     """A connection to an Urchin board.
 
+    ``bridge_path`` is uploaded on connect; with ``None`` the bridge starts empty and
+    motors are added later with ``add_motors``.
+
     ``url`` is passed to ``Link.open``: an explicit device or pyserial URL, else
     ``$URCHIN_PORT``, else the first board found by discovery.
 
@@ -102,15 +109,16 @@ class Crab:
 
     def __init__(
         self,
-        bridge_path: str | PathLike[str],
+        bridge_path: str | PathLike[str] | None = None,
         url: str | None = None,
         *,
         reply_timeout: float = 3.0,
     ) -> None:
-        self.motors = load_bridge(bridge_path)
+        motors = load_bridge(bridge_path) if bridge_path is not None else []
+        self.motors: list[Motor] = []
         self.reply_timeout = reply_timeout
-        self._joints = {motor.joint: motor for motor in self.motors}
-        self._numbers = {motor.number: motor for motor in self.motors}
+        self._joints: dict[str, Motor] = {}
+        self._numbers: dict[int, Motor] = {}
 
         self._reactions = ReactionRegistry()
         self._exchange: queue.Queue[bytes] = queue.Queue()
@@ -132,7 +140,8 @@ class Crab:
         self._reader.start()
         self._dispatcher.start()
         try:
-            self._upload_bridge()
+            if motors:
+                self.add_motors(motors)
         except BaseException:
             self.close()
             raise
@@ -177,6 +186,38 @@ class Crab:
             self._link.send(VPID, b"PunchTicket" + struct.pack("<I", ticket))
         logger.debug("Punched ticket %d with %d command(s)", ticket, len(commands))
         return ticket
+
+    def add_motors(self, motors: Sequence[Motor]) -> None:
+        """Upload ``motors`` to the firmware's bridge, after any already loaded.
+
+        The firmware cannot remove bridge entries, so motors stay until the board
+        resets. Raises ``BridgeError`` without sending anything if a joint name is
+        already in the bridge (or repeats in ``motors``), or if the firmware's bridge
+        table would overflow.
+        """
+        motors = list(motors)
+        if not motors:
+            return
+        with self._request_lock:
+            seen: set[str] = set()
+            for motor in motors:
+                if motor.joint in self._joints or motor.joint in seen:
+                    raise BridgeError(f"duplicate JointName {motor.joint!r}")
+                seen.add(motor.joint)
+            total = len(self.motors) + len(motors)
+            if total > MAX_BRIDGE_ENTRIES:
+                raise BridgeError(
+                    f"bridge would have {total} motors; the firmware holds at most "
+                    f"{MAX_BRIDGE_ENTRIES}"
+                )
+            for index, motor in enumerate(motors):
+                self._link.send(VPID, motor.pack(index == len(motors) - 1))
+                logger.debug("Sent bridge motor %d (%s)", motor.number, motor.joint)
+            for motor in motors:
+                self.motors.append(motor)
+                self._joints[motor.joint] = motor
+                # Several joints may map one physical motor; AckCheck reports the first
+                self._numbers.setdefault(motor.number, motor)
 
     def close_ticket(self, ticket: int) -> None:
         """Stop dispatching reactions for ``ticket``."""
@@ -234,12 +275,6 @@ class Crab:
         self.close()
 
     # --- internals ---
-
-    def _upload_bridge(self) -> None:
-        for index, motor in enumerate(self.motors):
-            last = index == len(self.motors) - 1
-            self._link.send(VPID, motor.pack(last))
-            logger.debug("Sent bridge motor %d (%s)", motor.number, motor.joint)
 
     def _reply(self, request: str) -> bytes:
         try:
