@@ -34,7 +34,8 @@ if not SOURCE.is_dir():
     raise RuntimeError(f"Source is not a directory: {SOURCE}")
 
 if not DEST.exists():
-    raise RuntimeError(f"Destination folder does not exist: {DEST}")
+    print(f"Destination folder does not exist, creating {DEST}")
+    os.mkdir(DEST);
 
 if not DEST.is_dir():
     raise RuntimeError(f"Destination is not a directory: {DEST}")
