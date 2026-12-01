@@ -289,9 +289,9 @@ int LoadTicket(unsigned char VPID, const char* buffer) {
             (void)(PrintfToPI)(DebugQueue,VPID,"LoadTicket:time:%d",Variables[1].Data.Int);
 
 
-            //Herkulex.torqueON(MotorNum);
             //Herkulex.RAMRead(MotorNum,Torque);
 			
+            Herkulex.torqueON(MotorNum);
 			Herkulex.SetIndirect(true);
             Herkulex.moveOne(MotorNum,Pos, Variables[1].Data.Int*PTime, static_cast<JogLedColor>(Variables[2].Data.Int), Model);
 			Herkulex.SetIndirect(false);
