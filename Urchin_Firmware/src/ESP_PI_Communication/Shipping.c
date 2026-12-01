@@ -12,7 +12,7 @@
 //rolint: ignore
 QueueHandle_t ExchangeQueue;
 //rolint: ignore
-QueueHandle_t RecationQueue;
+QueueHandle_t ReactionQueue;
 //rolint: ignore
 QueueHandle_t DebugQueue;
 
@@ -89,9 +89,9 @@ void ThreadMessages() {
         //printf("\r\n\r\n");
     }
 
-    if (uxQueueMessagesWaiting(RecationQueue) > 0) {
+    if (uxQueueMessagesWaiting(ReactionQueue) > 0) {
        // printf("RECATION\n");
-        SendQue(RecationQueue,'R');
+        SendQue(ReactionQueue,'R');
         //printf("\r\n\r\n");
     }
 
