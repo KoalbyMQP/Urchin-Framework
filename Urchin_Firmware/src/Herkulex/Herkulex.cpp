@@ -831,10 +831,11 @@ uint16_t HerkulexClass::RAMRead(uint8_t servoID, RAMObject obj) {
     dataEx[7] = data[0];
     dataEx[8] = data[1];
 
+	uart_flush_input(port);
     sendData(dataEx, pSize);
     delay(1);
 
-    int expectedSize = 9 + info.length;
+    int expectedSize = 11 + info.length;
     readData(expectedSize);
 
     uint16_t result = 0;
