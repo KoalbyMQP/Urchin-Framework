@@ -80,6 +80,7 @@ int SendMessage(const uint8_t VPID, const char Stream, const uint8_t buff[], con
 
 typedef struct{
     uint8_t VPID;
+    uint16_t len;   // LATENCY FIX 3: bytes of data actually used
     char data[COMS_SIZE];
 }MSG;
 

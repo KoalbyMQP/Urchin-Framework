@@ -15,9 +15,11 @@ class ESPSerial(object):
 
         '''
         self.START_MARKER: bytes = b'\x07'  # This is the bell character (\a)
-        # The packet format for VPID (Byte), Stream (char), and data (1024s)
-        self.PACKET_FORMAT: str = "<Bc1024s"
-        self.PACKET_SIZE: int = struct.calcsize(self.PACKET_FORMAT)
+        # LATENCY FIX 3: variable-length frames
+        # '\a' | VPID (B) | Stream (c) | Len (H, little-endian) | data[Len] | CRC8
+        self.HEADER_FORMAT: str = "<BcH"
+        self.HEADER_SIZE: int = struct.calcsize(self.HEADER_FORMAT)
+        self.COMS_SIZE: int = 1024  # must match COMS_SIZE in Coms.h
 
         self.BoardTag: bytes = b'URCHIN'
         self.New: bool = True
@@ -58,16 +60,38 @@ class ESPSerial(object):
 
         self.New = True
 
-        # Now that the marker is found, read the actual packet data
-        packet_data = bus.read(self.PACKET_SIZE)
-
-        if len(packet_data) < self.PACKET_SIZE:
-            print(f"Incomplete packet received ({len(packet_data)} bytes), expecting {self.PACKET_SIZE}.")
-            print(packet_data.decode())
-
+        # LATENCY FIX 3: read header, then exactly Len data bytes + CRC
+        header = bus.read(self.HEADER_SIZE)
+        if len(header) < self.HEADER_SIZE:
+            print(f"Incomplete header received ({len(header)} bytes)")
             return None
 
-        return packet_data
+        _, _, length = struct.unpack(self.HEADER_FORMAT, header)
+        if length > self.COMS_SIZE:
+            print(f"Bad frame length {length}, resyncing")
+            return None
+
+        body = bus.read(length + 1)  # data + CRC
+        if len(body) < length + 1:
+            print(f"Incomplete packet received ({len(body)} bytes), expecting {length + 1}.")
+            return None
+
+        data, crc = body[:length], body[length]
+        if self._crc8(header + data) != crc:
+            print("CRC mismatch, dropping frame")
+            return None
+
+        return header + data
+
+    @staticmethod
+    def _crc8(data: bytes) -> int:
+        # CRC-8, poly 0x07, init 0x00 — must match Crc8() in Coms.c
+        crc = 0
+        for byte in data:
+            crc ^= byte
+            for _ in range(8):
+                crc = ((crc << 1) ^ 0x07) & 0xFF if crc & 0x80 else (crc << 1) & 0xFF
+        return crc
 
     def find_start_marker(self) -> bool:
         return self.find_start_marker_internal(self.buss)
@@ -89,11 +113,12 @@ class ESPSerial(object):
         if not (0 <= VPID <= 255):
             raise ValueError("VPID must be an integer between 0 and 255")
 
-        buff = buff.ljust(1024, b'\x00')[:1024]
-        print("Sending: |"+str(buff)+"|")
+        # LATENCY FIX 3: send only the bytes used, plus length and CRC
+        buff = buff[:self.COMS_SIZE]
+        #print("Sending: |"+str(buff)+"|")
         try:
-            packed_data = struct.pack(self.PACKET_FORMAT,  VPID, b'N', buff)
-            bus.write(self.START_MARKER + packed_data)
+            header = struct.pack(self.HEADER_FORMAT, VPID, b'N', len(buff))
+            bus.write(self.START_MARKER + header + buff + bytes([self._crc8(header + buff)]))
 
         except Exception as e:
             print("Error while packing or sending:", e)
@@ -108,7 +133,9 @@ class ESPSerial(object):
             return None
 
         try:
-            VPID, Stream, data = struct.unpack(self.PACKET_FORMAT, packet)
+            VPID, Stream, _ = struct.unpack(self.HEADER_FORMAT, packet[:self.HEADER_SIZE])
+            # Pad to COMS_SIZE so callers see the same 1024-byte data as before
+            data = packet[self.HEADER_SIZE:].ljust(self.COMS_SIZE, b'\x00')
 
             # Convert list[int] → bytes
 
@@ -190,6 +217,6 @@ class ESPSerial(object):
             print("VPID:"+str(packet["VPID"]))
             print("Stream:" + str(packet["Stream"]))
             print("data:" + str(packet["data"]))
-        if (packet["VPID"] == 0 and packet["Stream"] == b'D' and packet["data"].startswith(self.BoardTag) ):
+        if (packet["VPID"] == 0 and packet["Stream"] in (b'D', b'E') and packet["data"].startswith(self.BoardTag) ):
             return True
         return False

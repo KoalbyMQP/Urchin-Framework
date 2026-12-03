@@ -51,7 +51,7 @@ void SendQue(QueueHandle_t Queue, char Stream) {
     while(uxQueueMessagesWaiting(Queue)>0){
         if (xQueueReceive(Queue, &received_data_from_queue, portMAX_DELAY)) {
             //int length= strlen((const char *)(data));
-            (void) SendMessage(received_data_from_queue.VPID ,Stream, (uint8_t*)&received_data_from_queue.data,COMS_SIZE);
+            (void) SendMessage(received_data_from_queue.VPID ,Stream, (uint8_t*)&received_data_from_queue.data,received_data_from_queue.len); // LATENCY FIX 3
 
 
 
@@ -67,15 +67,17 @@ int SendMessage(const uint8_t VPID, const char Stream, const uint8_t buff[], con
     if (strchr("REDFS",Stream)==NULL) return -2; // run time assertion : not a valid stream "REDFS" is a list of chars that are valid streams
 
 
-    Box board = {0};
-    (void) memset(&board,0,sizeof(board));
-    board.delimiter='\a';
-    board.VPID=VPID;
-    board.Stream=Stream;
-
-    (void) memset(board.data,0,sizeof(board.data));
-    (void) strncpy((char*)board.data,(char*)buff,size);
-    (void) uart_write_bytes(UART_NUM, (const void*)&board, sizeof(Box));
+    // LATENCY FIX 3: send only the bytes used instead of a padded 1027-byte Box
+    // '\a' | VPID | Stream | LenLo | LenHi | data[size] | CRC8
+    static uint8_t frame[1 + FRAME_HEADER_BYTES + COMS_SIZE + 1]; // only the Shipping task calls this
+    frame[0] = '\a';
+    frame[1] = VPID;
+    frame[2] = (uint8_t)Stream;
+    frame[3] = (uint8_t)(size & 0xFF);
+    frame[4] = (uint8_t)((size >> 8) & 0xFF);
+    (void) memcpy(&frame[1 + FRAME_HEADER_BYTES], buff, size);
+    frame[1 + FRAME_HEADER_BYTES + size] = Crc8(&frame[1], FRAME_HEADER_BYTES + size);
+    (void) uart_write_bytes(UART_NUM, (const void*)frame, 1 + FRAME_HEADER_BYTES + size + 1);
 
     return 0;
 }

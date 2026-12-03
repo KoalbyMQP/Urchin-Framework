@@ -112,7 +112,8 @@ int ReqTicket(unsigned char VPID, const char* buffer){
 
 
 int Validate(unsigned char VPID, const char* buffer) {
-    PrintfToPI(DebugQueue,VPID,"URCHIN");
+    // LATENCY FIX 2: reply on Exchange so the handshake works with debug off
+    PrintfToPI(ExchangeQueue,VPID,"URCHIN");
     return 0;
 }
 

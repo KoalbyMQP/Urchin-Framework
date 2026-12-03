@@ -12,6 +12,11 @@
 
 #define COMS_SIZE 1024
 
+// LATENCY FIX 3: variable-length frames
+// Wire format: '\a' | VPID | Stream | LenLo | LenHi | data[Len] | CRC8
+// CRC8 (poly 0x07, init 0) covers VPID..data. Len must be <= COMS_SIZE.
+#define FRAME_HEADER_BYTES 4   // VPID, Stream, LenLo, LenHi (delimiter not counted)
+
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -68,6 +73,8 @@ typedef struct {
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+ uint8_t Crc8(const uint8_t *data, size_t len); // LATENCY FIX 3: frame checksum
 
 /**
  * @brief Adds the string to the queue

@@ -55,11 +55,12 @@
     //receiving buffer to hold partial messages - 256 as works well with seral
     uint8_t rx_buffer[256];
 
-    //receiving buffer to hold developing messages
-    uint8_t box_buffer[sizeof(Box)];
-
-    //offset of box
-    int box_pos = 0;
+    // LATENCY FIX 3: variable-length frames
+    // '\a' | VPID | Stream | LenLo | LenHi | data[Len] | CRC8
+    static uint8_t frame[FRAME_HEADER_BYTES + COMS_SIZE]; // VPID, Stream, Len(2), data
+    static uint8_t payload[COMS_SIZE];                    // zero-padded data handed to handlers
+    size_t frame_pos = 0;
+    size_t data_len = 0;
 
     //if we are looking for the delimiter
     bool syncing = true;
@@ -74,29 +75,41 @@
                 uint8_t byte = rx_buffer[i];
 
 
-                // Look for delimiter then aligns the box
+                // Look for delimiter
                 if (syncing) {
                     if (byte == '\a') {
-                        box_buffer[0] = byte;
-                        box_pos = 1;
+                        frame_pos = 0;
+                        data_len = 0;
                         syncing = false;
                     }
-
-                } else {
-                    box_buffer[box_pos++] = byte;
-
-                    if (box_pos == sizeof(Box)) {
-                        // Full frame received
-                        Box *LocalBox = (Box *)box_buffer;
-
-                        // Process the Box here
-
-                        ProcessRequest(LocalBox->VPID,*Conversation[LocalBox->VPID],(uint8_t*) LocalBox->data);
-
-                        box_pos = 0;
-                        syncing = true; // look for next frame
-                    }
+                    continue;
                 }
+
+                // Header: VPID, Stream, LenLo, LenHi
+                if (frame_pos < FRAME_HEADER_BYTES) {
+                    frame[frame_pos++] = byte;
+                    if (frame_pos == FRAME_HEADER_BYTES) {
+                        data_len = (size_t)frame[2] | ((size_t)frame[3] << 8);
+                        if (data_len > COMS_SIZE) {
+                            syncing = true; // bad length: drop and resync
+                        }
+                    }
+                    continue;
+                }
+
+                // Data
+                if (frame_pos < FRAME_HEADER_BYTES + data_len) {
+                    frame[frame_pos++] = byte;
+                    continue;
+                }
+
+                // This byte is the CRC: only run the command if the frame checks out
+                if (byte == Crc8(frame, frame_pos)) {
+                    (void) memset(payload, 0, sizeof(payload));
+                    (void) memcpy(payload, &frame[FRAME_HEADER_BYTES], data_len);
+                    ProcessRequest(frame[0],*Conversation[frame[0]],payload);
+                }
+                syncing = true; // look for next frame
             }
         }
 

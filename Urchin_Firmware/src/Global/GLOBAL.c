@@ -4,6 +4,8 @@
 #include "GLOBAL.h"
 
 #include <driver/gpio.h>
+#include <stdint.h>
+#include "esp_timer.h"
 // #include <soc/gpio_num.h>
 //
 //
@@ -73,8 +75,32 @@ void SlapInit() {
     //Pull High to wake up 3.3V
 }
 
+// LATENCY FIX 1: Pulse used to vTaskDelay(1000) here, which blocked the
+// Receiving task for 1 s on every FormatTicket. Now the pin goes high and an
+// esp_timer one-shot turns it off 1 s later without blocking the caller.
+static void PulseOff(void *arg) {
+    gpio_set_level((gpio_num_t)(intptr_t)arg, 0);
+}
+
 void Pulse(gpio_num_t Pin) {
+    static esp_timer_handle_t PulseTimers[GPIO_NUM_MAX] = {0};
+
+    if (Pin < 0 || Pin >= GPIO_NUM_MAX) {
+        return;
+    }
+
+    if (PulseTimers[Pin] == NULL) {
+        const esp_timer_create_args_t args = {
+            .callback = PulseOff,
+            .arg = (void *)(intptr_t)Pin,
+            .name = "pulse",
+        };
+        if (esp_timer_create(&args, &PulseTimers[Pin]) != ESP_OK) {
+            return;
+        }
+    }
+
     gpio_set_level(Pin, 1);
-    vTaskDelay(1000 / portTICK_PERIOD_MS);
-    gpio_set_level(Pin, 0);
+    (void) esp_timer_stop(PulseTimers[Pin]);              // restart if already running
+    (void) esp_timer_start_once(PulseTimers[Pin], 1000000); // 1 s in microseconds
 }
