@@ -7,9 +7,15 @@
 #include <hal/uart_types.h>
 #include "Global/Errors.h"
 #include "Global/GLOBAL.h"
+#include "MSGQueue.h"
 
 // cppcheck-suppress unusedFunction
 int PackfToPI(QueueHandle_t MsgQueue, const uint8_t VPID,const char buff[], size_t buff_size){
+#ifndef DEBUG
+  // Without DEBUG nothing drains DebugQueue (see Shipping.c), so drop debug
+  // messages here instead of letting them fill the queue and block callers.
+  if (MsgQueue == DebugQueue) {return Success;}
+#endif
   if (buff_size > COMS_SIZE){return COMS_SIZE - buff_size;} //Check against the size of the message buffer with size of COMS_SIZE
   MSG block = {0};
   block.VPID=VPID;
