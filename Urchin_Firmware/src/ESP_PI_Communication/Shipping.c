@@ -13,7 +13,7 @@
 //rolint: ignore
 QueueHandle_t ExchangeQueue;
 //rolint: ignore
-QueueHandle_t RecationQueue;
+QueueHandle_t ReactionQueue;
 //rolint: ignore
 QueueHandle_t DebugQueue;
 
@@ -76,7 +76,7 @@ int SendMessage(const uint8_t VPID, const char Stream, const uint8_t buff[], con
     board.Stream=Stream;
 
     (void) memset(board.data,0,sizeof(board.data));
-    (void) strncpy((char*)board.data,(char*)buff,size);
+    (void) memcpy(board.data, buff, size);
     (void) uart_write_bytes(UART_NUM, (const void*)&board, sizeof(Box));
 
     return 0;
@@ -91,9 +91,9 @@ void ThreadMessages() {
         //printf("\r\n\r\n");
     }
 
-    if (uxQueueMessagesWaiting(RecationQueue) > 0) {
+    if (uxQueueMessagesWaiting(ReactionQueue) > 0) {
        // printf("RECATION\n");
-        SendQue(RecationQueue,'R');
+        SendQue(ReactionQueue,'R');
         //printf("\r\n\r\n");
     }
 

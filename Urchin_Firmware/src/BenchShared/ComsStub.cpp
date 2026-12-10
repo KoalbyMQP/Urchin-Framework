@@ -14,7 +14,7 @@
 #include <cstdio>
 
 QueueHandle_t ExchangeQueue = nullptr;
-QueueHandle_t RecationQueue = nullptr;
+QueueHandle_t ReactionQueue = nullptr;
 QueueHandle_t DebugQueue = nullptr;
 
 // main.cpp mutes the driver's own debug prints (e.g. motor_stop dumps raw

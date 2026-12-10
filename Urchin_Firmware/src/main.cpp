@@ -67,11 +67,11 @@ extern "C" void app_main() {
 
     ExchangeQueue= xQueueCreate(MSG_QUEUE_LENGTH, MSG_ITEM_SIZE);
 
-    RecationQueue = xQueueCreate(MSG_QUEUE_LENGTH, MSG_ITEM_SIZE);
+    ReactionQueue = xQueueCreate(MSG_QUEUE_LENGTH, MSG_ITEM_SIZE);
 
     DebugQueue = xQueueCreate(MSG_QUEUE_LENGTH, MSG_ITEM_SIZE);
 
-    if (!ExchangeQueue || !RecationQueue || !DebugQueue) {
+    if (!ExchangeQueue || !ReactionQueue || !DebugQueue) {
         //rolint: ignore
         printf("One or more queues failed to allocate!\n");
         //abort();

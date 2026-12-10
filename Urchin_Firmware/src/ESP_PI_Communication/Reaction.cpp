@@ -182,7 +182,7 @@ int SendReaction(const uint8_t VPID, unsigned int Ticket, const char* Joint, con
     memcpy(ptr, values, sizeof(Data) * count);
     ptr += sizeof(Data) * count;
 
-    int error = PackfToPI(RecationQueue, VPID, buffer, size);
+    int error = PackfToPI(ReactionQueue, VPID, buffer, size);
 
     vPortFree(buffer);
     vPortFree(values);

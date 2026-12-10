@@ -15,7 +15,7 @@ extern "C" {
 #endif
 
 extern QueueHandle_t ExchangeQueue;
-extern QueueHandle_t RecationQueue;
+extern QueueHandle_t ReactionQueue;
 extern QueueHandle_t DebugQueue;
 
 
