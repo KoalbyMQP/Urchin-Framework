@@ -353,7 +353,7 @@ int LoadTicket(unsigned char VPID, const char* buffer) {
             //PrintfToPI(DebugQueue,VPID,"RawTicket:%lf",Angle);
         }
 
-		SendReaction(VPID,Header.ticket,Joint->Joint,"GetAngle",strlen("GetAngle"),45,"%lf",angle);
+		SendReaction(VPID,Header.ticket,Joint->Joint,"GetAngle",strlen("GetAngle"),45,"%f",angle);
     }
 
 
