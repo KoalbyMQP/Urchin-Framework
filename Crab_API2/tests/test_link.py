@@ -1,4 +1,5 @@
 import logging
+import zlib
 from collections.abc import Callable
 from types import SimpleNamespace
 
@@ -6,6 +7,8 @@ import pytest
 
 from crab_api2 import link
 from crab_api2.link import (
+    crc16,
+    encode_dbox,
     DATA_SIZE,
     FRAME_SIZE,
     START_MARKER,
@@ -240,8 +243,14 @@ def test_handshake_skips_other_frames():
     assert handshake(port, attempts=1, reply_timeout=0.05)
 
 
-def test_handshake_ignores_urchin_on_wrong_stream():
+def test_handshake_accepts_urchin_on_exchange_stream():
+    # Firmware with debug output off replies to Validate on E instead of D.
     port = FakePort(responder=lambda _: firmware_frame("E", b"URCHIN"))
+    assert handshake(port, attempts=1, reply_timeout=0.05)
+
+
+def test_handshake_ignores_urchin_on_wrong_stream():
+    port = FakePort(responder=lambda _: firmware_frame("R", b"URCHIN"))
     assert not handshake(port, attempts=1, reply_timeout=0.05)
 
 
@@ -310,3 +319,75 @@ def test_open_failure_raises_link_error(monkeypatch):
     monkeypatch.delenv("URCHIN_PORT", raising=False)
     with pytest.raises(LinkError, match="Could not open /dev/definitely-not-a-port"):
         Link.open("/dev/definitely-not-a-port")
+
+
+# --- D-BOX (URCHIN_PROTOCOL=dbox) ---
+
+
+def dbox_frame(stream: str, payload: bytes, vpid: int = 0, payload_crc: int | None = None) -> bytes:
+    """A D-BOX frame as the firmware sends it (Clam/D-BOX DBOXprotocol.cpp)."""
+    header = bytes([vpid]) + stream.encode() + len(payload).to_bytes(2, "little")
+    crc32 = zlib.crc32(payload) if payload_crc is None else payload_crc
+    return (
+        START_MARKER
+        + header
+        + crc16(header).to_bytes(2, "little")
+        + payload
+        + crc32.to_bytes(4, "little")
+    )
+
+
+def test_encode_dbox_layout():
+    frame = encode_dbox(5, b"Validate")
+    header = b"\x05" + b"N" + (8).to_bytes(2, "little")
+    assert frame == (
+        b"\x07"
+        + header
+        + crc16(header).to_bytes(2, "little")
+        + b"Validate"
+        + zlib.crc32(b"Validate").to_bytes(4, "little")
+    )
+
+
+def test_encode_dbox_empty_payload_crc_is_zero():
+    assert encode_dbox(0, b"").endswith(b"\0\0\0\0")
+
+
+def test_crc32_matches_firmware_check_value():
+    # Standard CRC-32 check value, the same one Clam/D-BOX's ComputePayloadCRC32 gives.
+    assert zlib.crc32(b"123456789") == 0xCBF43926
+
+
+def test_read_dbox_frame():
+    port = FakePort(dbox_frame("E", b"\x02\x00\x00\x00", vpid=3))
+    frame = Link(port, protocol="dbox").read()
+    assert frame == Frame(3, "E", b"\x02\x00\x00\x00".ljust(DATA_SIZE, b"\0"))
+
+
+def test_read_dbox_drops_frame_with_bad_payload_crc(caplog):
+    bad = dbox_frame("D", b"corrupted", payload_crc=0xDEADBEEF)
+    good = dbox_frame("D", b"URCHIN")
+    link_ = Link(FakePort(bad + good), protocol="dbox")
+    with caplog.at_level(logging.WARNING):
+        frame = link_.read()
+    assert frame is not None and frame.data.startswith(b"URCHIN")
+    assert "CRC mismatch" in caplog.text
+
+
+def test_read_dbox_back_to_back_frames():
+    link_ = Link(FakePort(dbox_frame("D", b"one") + dbox_frame("E", b"two")), protocol="dbox")
+    first, second = link_.read(), link_.read()
+    assert (first.stream, first.data.rstrip(b"\0")) == ("D", b"one")
+    assert (second.stream, second.data.rstrip(b"\0")) == ("E", b"two")
+
+
+def test_read_dbox_incomplete_payload_crc_returns_none():
+    port = FakePort(dbox_frame("E", b"abc")[:-2])
+    assert Link(port, protocol="dbox").read() is None
+
+
+def test_dbox_round_trip_through_handshake(monkeypatch):
+    monkeypatch.setenv("URCHIN_PROTOCOL", "dbox")
+    port = FakePort(responder=lambda _: dbox_frame("E", b"URCHIN"))
+    assert handshake(port, attempts=1, reply_timeout=0.05)
+    assert port.written == [encode_dbox(0, b"Validate")]

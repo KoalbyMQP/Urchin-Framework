@@ -199,6 +199,6 @@ class ESPSerial(object):
             print("VPID:"+str(packet["VPID"]))
             print("Stream:" + str(packet["Stream"]))
             print("data:" + str(packet["data"]))
-        if (packet["VPID"] == 0 and packet["Stream"] == b'D' and packet["data"].startswith(self.BoardTag) ):
+        if (packet["VPID"] == 0 and packet["Stream"] in (b'D', b'E') and packet["data"].startswith(self.BoardTag) ):
             return True
         return False

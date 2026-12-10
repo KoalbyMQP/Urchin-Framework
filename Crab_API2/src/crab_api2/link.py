@@ -15,6 +15,7 @@ import logging
 import os
 import threading
 import time
+import zlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
@@ -34,8 +35,12 @@ HOST_STREAM = b"N"
 BAUD_RATE = 115200
 
 # D-BOX (Clam/D-BOX) frame, used when URCHIN_PROTOCOL=dbox:
-#     0x07 | VPID (u8) | Stream (char) | payload size (u16 LE) | header CRC-16 (u16 LE) | payload
+#     0x07 | VPID (u8) | Stream (char) | payload size (u16 LE) | header CRC-16 (u16 LE)
+#          | payload | payload CRC-32 (u32 LE)
+# The header CRC-16 covers VPID..size. The CRC-32 covers the payload only and is always
+# present (an empty payload's is 0); it is standard CRC-32, the same as zlib.crc32.
 DBOX_HEADER_SIZE = 6  # VPID + Stream + size + CRC, after the start marker
+DBOX_PAYLOAD_CRC_SIZE = 4
 DBOX_CRC_POLY = 0x9EB2  # same settings as Clam/D-BOX: init 0xFFFF, no reflection, no final XOR
 
 
@@ -56,7 +61,13 @@ def encode_dbox(vpid: int, payload: bytes) -> bytes:
     if len(payload) > 0xFFFF:
         raise LinkError(f"payload is {len(payload)} bytes; max is {0xFFFF}")
     header = bytes([vpid]) + HOST_STREAM + len(payload).to_bytes(2, "little")
-    return START_MARKER + header + crc16(header).to_bytes(2, "little") + payload
+    return (
+        START_MARKER
+        + header
+        + crc16(header).to_bytes(2, "little")
+        + payload
+        + zlib.crc32(payload).to_bytes(DBOX_PAYLOAD_CRC_SIZE, "little")
+    )
 
 VALIDATE_COMMAND = b"Validate"
 BOARD_TAG = b"URCHIN"
@@ -204,6 +215,14 @@ class Link:
             if len(payload) < size:
                 logger.warning("Incomplete D-BOX payload: got %d of %d bytes", len(payload), size)
                 return None
+            checksum = self._take(DBOX_PAYLOAD_CRC_SIZE)
+            if len(checksum) < DBOX_PAYLOAD_CRC_SIZE:
+                logger.warning("Incomplete D-BOX payload CRC: got %d bytes", len(checksum))
+                return None
+            if zlib.crc32(payload) != int.from_bytes(checksum, "little"):
+                # The header was good, so this really was a frame: drop it and read the next.
+                logger.warning("D-BOX payload CRC mismatch; dropping frame (%d bytes)", size)
+                continue
             # Pad like the old fixed-size frame, so the rest of Crab sees the same data.
             frame = Frame(vpid=header[0], stream=chr(header[1]), data=payload.ljust(DATA_SIZE, b"\0"))
             if logger.isEnabledFor(logging.DEBUG):
@@ -238,7 +257,11 @@ def order_ports(ports: Iterable[object]) -> list[str]:
 
 
 def handshake(port: Port, attempts: int = 3, reply_timeout: float = 1.0) -> bool:
-    """Send ``Validate`` and wait for the board's ``URCHIN`` reply on the debug stream."""
+    """Send ``Validate`` and wait for the board's ``URCHIN`` reply.
+
+    Current firmware replies on the exchange stream ``E`` (so the handshake works with
+    debug output off); older firmware replies on the debug stream ``D``.
+    """
     link = Link(port)
     for _ in range(attempts):
         link.send(0, VALIDATE_COMMAND)
@@ -248,7 +271,7 @@ def handshake(port: Port, attempts: int = 3, reply_timeout: float = 1.0) -> bool
             if (
                 frame
                 and frame.vpid == 0
-                and frame.stream == "D"
+                and frame.stream in ("D", "E")
                 and frame.data.startswith(BOARD_TAG)
             ):
                 return True
