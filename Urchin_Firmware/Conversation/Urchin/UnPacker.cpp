@@ -350,10 +350,9 @@ int LoadTicket(unsigned char VPID, const char* buffer) {
 
             int RawAngle = Herkulex.getPosition(MotorNum);
             angle = PointToAngle(HerkuleXMotorBounds[Model],RawAngle);
-            //PrintfToPI(DebugQueue,VPID,"RawTicket:%lf",Angle);
         }
+		SendReaction(VPID,Header.ticket,Joint->Joint,"GetAngle",strlen("GetAngle"),45,"%f",(float)angle);
 
-		SendReaction(VPID,Header.ticket,Joint->Joint,"GetAngle",strlen("GetAngle"),45,"%lf",angle);
     }
 
 
