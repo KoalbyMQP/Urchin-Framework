@@ -1,5 +1,6 @@
 from __future__ import annotations
 import queue
+import os
 import threading
 import struct
 from ESPSerial import ESPSerial
@@ -219,6 +220,7 @@ class Crab:
 
         # Receve Ticket
         ticket: int = self._QueSmartPop(self.Exchange, "<I") # unsigned int
+        print("TICKET = ", ticket)
 
         self.OurTickets.append(ticket)
         if resolver is not None:
@@ -243,6 +245,7 @@ class Crab:
         # Punch ticket
         self.serial.send_packet(0, b"PunchTicket" + struct.pack('I',ticket))
         # todo
+        print("it has already sent the punched ticket")
         # Add resolver to the self.react
         # todo
         return ticket

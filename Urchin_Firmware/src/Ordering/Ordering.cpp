@@ -30,6 +30,9 @@ int PunchToQueue(Ticket *ticket) {
             Target=SequentialQueue;
             break;
         case 'I':
+			// clears other queues when an interrupt ticket is punched
+			xQueueReset(AsynchronousQueue);
+			xQueueReset(SequentialQueue);
             Target=InterruptQueue;
             break;
         default:

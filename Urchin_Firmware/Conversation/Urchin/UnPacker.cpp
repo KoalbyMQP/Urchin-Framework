@@ -43,11 +43,6 @@ int UnpackerInit() {
     Herkulex.SetIndirect(false);
     Herkulex.initialize();
 
-
-
-
-
-
     return 0;
 }
 
@@ -294,24 +289,24 @@ int LoadTicket(unsigned char VPID, const char* buffer) {
             (void)(PrintfToPI)(DebugQueue,VPID,"LoadTicket:time:%d",Variables[1].Data.Int);
 
 
-
-
-
-            Herkulex.torqueON(MotorNum);
             //Herkulex.RAMRead(MotorNum,Torque);
+			
+            Herkulex.torqueON(MotorNum);
+			Herkulex.SetIndirect(true);
             Herkulex.moveOne(MotorNum,Pos, Variables[1].Data.Int*PTime, static_cast<JogLedColor>(Variables[2].Data.Int), Model);
+			Herkulex.SetIndirect(false);
 
 
-            //Packet* Stamp = CreateNode(0/*0=local*/,3/*Herkulex = 2*/,MotorNum,0,reinterpret_cast<char *>(Herkulex.BusPacket),Herkulex.BusPacketLength,VPID,NULL);
-            //InsertionHead(&Tickets[Header.ticket]->Packets,Stamp);
-            //if (Tickets[Header.ticket] == NULL) {
-            //    PrintfToPI(DebugQueue, VPID, "Invalid ticket");
-            //    return -1;
-            //}
+            Packet* Stamp = CreateNode(0/*0=local*/,3/*Herkulex = 2*/,MotorNum,0,reinterpret_cast<char *>(Herkulex.BusPacket),Herkulex.BusPacketLength,VPID,NULL);
+            InsertionHead(&Tickets[Header.ticket]->Packets,Stamp);
+            if (Tickets[Header.ticket] == NULL) {
+                PrintfToPI(DebugQueue, VPID, "Invalid ticket");
+                return -1;
+            }
 
-            //if (Tickets[Header.ticket]->Packets == NULL) {
-            //    (void) PrintfToPI(DebugQueue,VPID,"Load: No packets in ticket");
-            //}
+            if (Tickets[Header.ticket]->Packets == NULL) {
+                (void) PrintfToPI(DebugQueue,VPID,"Load: No packets in ticket");
+            }
         }
     }
 
@@ -432,8 +427,6 @@ int PunchTicket(unsigned char VPID, const char* buffer) {
 
     unsigned int Ticket = TicketConversion.UI;
 
-    (void) PrintfToPI(DebugQueue,VPID,"PunchTicket called");
-
     if (Tickets[Ticket] == NULL) {(void) PrintfToPI(DebugQueue,VPID,"PunchTicket Error ticket not real, Looking for %d",Ticket);}
     (void) PrintfToPI(DebugQueue,VPID,"Ticket:%d, Type:%c, VPID:%u",Ticket,Tickets[Ticket]->type,(unsigned int)Tickets[Ticket]->VPID);
 
@@ -442,15 +435,7 @@ int PunchTicket(unsigned char VPID, const char* buffer) {
     }else{
         PrintPackets(DebugQueue,VPID,Tickets[Ticket]->Packets);
         PunchToQueue(Tickets[Ticket]);
-
     }
-
-
-
-
-
-
-
 
     return 0;
 }
