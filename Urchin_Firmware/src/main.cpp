@@ -19,15 +19,14 @@
 #include "Global/Bridge.h"
 #include "Ordering/InjectorSpry.h"
 #include "Ordering/Ordering.h"
-
+#include "ESP_PI_Communication/DboxLink.h"
 uart_config_t uart_config;
 
 
 
 extern "C" void app_main() {
     SetUpUart();
-
-
+    DboxLinkInit();
     #ifdef UNIT_TEST
         #include "test/UnitTest.h"
         UnitTests(); }
@@ -51,14 +50,10 @@ extern "C" void app_main() {
 
     BridgeInit();
 
-    ActionQueINIT();
+    ActionQueueINIT();
 
-
-
-
-
-
-
+	TaskHandle_t taskHandle = NULL;
+	xTaskCreate(Spray, "Spray", 2048, NULL, 1, &taskHandle);
 
 
     // QueueHandle_t AsyncQueue = xQueueCreate(AsyncSize, sizeof(Ticket));
@@ -70,11 +65,11 @@ extern "C" void app_main() {
 
     ExchangeQueue= xQueueCreate(MSG_QUEUE_LENGTH, MSG_ITEM_SIZE);
 
-    RecationQueue = xQueueCreate(MSG_QUEUE_LENGTH, MSG_ITEM_SIZE);
+    ReactionQueue = xQueueCreate(MSG_QUEUE_LENGTH, MSG_ITEM_SIZE);
 
     DebugQueue = xQueueCreate(MSG_QUEUE_LENGTH, MSG_ITEM_SIZE);
 
-    if (!ExchangeQueue || !RecationQueue || !DebugQueue) {
+    if (!ExchangeQueue || !ReactionQueue || !DebugQueue) {
         //rolint: ignore
         printf("One or more queues failed to allocate!\n");
         //abort();

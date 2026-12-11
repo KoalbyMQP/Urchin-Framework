@@ -4,6 +4,7 @@
 //
 #include "Global//GLOBAL.h"
 #include "Shipping.h"
+#include "DboxLink.h"
 #include "Ticketing/Ticket.h"
 #include "Ticketing/TicketNum.h"
 
@@ -12,7 +13,7 @@
 //rolint: ignore
 QueueHandle_t ExchangeQueue;
 //rolint: ignore
-QueueHandle_t RecationQueue;
+QueueHandle_t ReactionQueue;
 //rolint: ignore
 QueueHandle_t DebugQueue;
 
@@ -51,7 +52,7 @@ void SendQue(QueueHandle_t Queue, char Stream) {
     while(uxQueueMessagesWaiting(Queue)>0){
         if (xQueueReceive(Queue, &received_data_from_queue, portMAX_DELAY)) {
             //int length= strlen((const char *)(data));
-            (void) SendMessage(received_data_from_queue.VPID ,Stream, (uint8_t*)&received_data_from_queue.data,COMS_SIZE);
+            (void) SendMessage(received_data_from_queue.VPID ,Stream, (uint8_t*)&received_data_from_queue.data,received_data_from_queue.size);
 
 
 
@@ -65,8 +66,7 @@ int SendMessage(const uint8_t VPID, const char Stream, const uint8_t buff[], con
 
 
     if (strchr("REDFS",Stream)==NULL) return -2; // run time assertion : not a valid stream "REDFS" is a list of chars that are valid streams
-
-
+    return DboxSend(VPID, Stream, buff, size);
     Box board = {0};
     (void) memset(&board,0,sizeof(board));
     board.delimiter='\a';
@@ -74,7 +74,7 @@ int SendMessage(const uint8_t VPID, const char Stream, const uint8_t buff[], con
     board.Stream=Stream;
 
     (void) memset(board.data,0,sizeof(board.data));
-    (void) strncpy((char*)board.data,(char*)buff,size);
+    (void) memcpy(board.data, buff, size);
     (void) uart_write_bytes(UART_NUM, (const void*)&board, sizeof(Box));
 
     return 0;
@@ -89,9 +89,9 @@ void ThreadMessages() {
         //printf("\r\n\r\n");
     }
 
-    if (uxQueueMessagesWaiting(RecationQueue) > 0) {
+    if (uxQueueMessagesWaiting(ReactionQueue) > 0) {
        // printf("RECATION\n");
-        SendQue(RecationQueue,'R');
+        SendQue(ReactionQueue,'R');
         //printf("\r\n\r\n");
     }
 

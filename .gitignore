@@ -1,6 +1,7 @@
 # Root folder
 /.idea
 /.vscode
+/scratch
 
 # Urchin Firmware
 /Urchin_Firmware/.idea
@@ -1072,3 +1073,10 @@ dkms.conf
 *.uf2
 # Raspberry Pi Pico disassembler file
 *.dis
+
+# direnv
+.direnv
+.envrc
+
+# Sim logs (nix run .#fullstack)
+/.sim-logs
