@@ -1,5 +1,3 @@
-#ifdef URCHIN_DBOX
-
 #include "DboxLink.h"
 #include "Coms.h" // UART_NUM
 
@@ -83,5 +81,3 @@ extern "C" int DboxReceive(uint8_t *vpid, uint8_t *stream, uint8_t *data, size_t
     std::memset(data + n, 0, capacity - n);
     return 1;
 }
-
-#endif // URCHIN_DBOX

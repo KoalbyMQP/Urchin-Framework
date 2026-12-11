@@ -52,7 +52,6 @@
 
     // Context *CurrentConext[PIDNUM];
     // CurrentConext[0]=Basic;
-    #ifdef URCHIN_DBOX
     // D-BOX: one whole, header-checked packet at a time. The payload is
     // zero-padded to COMS_SIZE because the command handlers were written for
     // the old Box.data buffer.
@@ -65,7 +64,6 @@
         }
         esp_task_wdt_reset();
     }
-    #endif
 
 
     //receiving buffer to hold partial messages - 256 as works well with seral

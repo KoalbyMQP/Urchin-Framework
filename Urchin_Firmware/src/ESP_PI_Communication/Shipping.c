@@ -66,9 +66,7 @@ int SendMessage(const uint8_t VPID, const char Stream, const uint8_t buff[], con
 
 
     if (strchr("REDFS",Stream)==NULL) return -2; // run time assertion : not a valid stream "REDFS" is a list of chars that are valid streams
-    #ifdef URCHIN_DBOX
-        return DboxSend(VPID, Stream, buff, size);
-    #endif
+    return DboxSend(VPID, Stream, buff, size);
     Box board = {0};
     (void) memset(&board,0,sizeof(board));
     board.delimiter='\a';
